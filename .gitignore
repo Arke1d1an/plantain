@@ -1,0 +1,4 @@
+build/
+doctor/reports/
+*.etl
+.DS_Store
