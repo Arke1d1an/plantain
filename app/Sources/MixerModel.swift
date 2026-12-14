@@ -46,6 +46,20 @@ struct NetworkSettings: Codable, Equatable {
     var receiveStreamName = ""      // empty = accept any stream from the remote IP
 }
 
+extension NetworkSettings {
+    /// Saved settings are re-checked on load so a tampered preferences file can't push odd values.
+    var sanitized: NetworkSettings {
+        var n = self
+        func clean(_ s: String) -> String { String(s.unicodeScalars.filter { $0.isASCII && $0.value >= 32 }.prefix(16).map(Character.init)) }
+        n.remoteIP = String(n.remoteIP.filter { $0.isNumber || $0 == "." }.prefix(15))
+        n.port = (1024...65535).contains(n.port) ? n.port : 6980
+        n.sendBus = (0..<Int(PE_BUSES)).contains(n.sendBus) ? n.sendBus : 4
+        n.sendStreamName = clean(n.sendStreamName)
+        n.receiveStreamName = clean(n.receiveStreamName)
+        return n
+    }
+}
+
 struct MixerSettings: Codable, Equatable {
     var strips: [StripSettings]
     var buses: [BusSettings]
@@ -140,6 +154,7 @@ final class MixerModel: ObservableObject {
                 migrated.strips[0].routes |= 0b10000
                 migrated.strips[3].routes |= 0b10000
             }
+            migrated.network = migrated.net.sanitized
             settings = migrated
         } else {
             settings = .defaults
@@ -286,6 +301,8 @@ final class MixerModel: ObservableObject {
         case 0: netStatus = "Starting…"
         case -1: netStatus = "Invalid IP address"
         case -3: netStatus = "Port \(n.port) is in use by another app"
+        case -4: netStatus = "For safety, VBAN only works with local-network addresses (like 192.168.x.x)"
+        case -5: netStatus = "Port must be between 1024 and 65535"
         default: netStatus = "Network error \(rc)"
         }
         lastStats = PEVbanStats()
