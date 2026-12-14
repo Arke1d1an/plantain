@@ -24,7 +24,8 @@ git clone https://github.com/Arke1d1an/plantain.git
 cd plantain
 bash build.sh             # builds the app and the driver
 bash install-driver.sh    # installs the virtual devices (asks for your password)
-open build/Plantain.app
+cp -R build/Plantain.app /Applications/   # optional: puts Plantain (with its icon) in Launchpad
+open /Applications/Plantain.app
 ```
 
 Remove the driver any time with `bash uninstall-driver.sh`.
@@ -57,7 +58,7 @@ Remove the driver any time with `bash uninstall-driver.sh`.
 
 ## Security
 
-Networking is off until you turn it on, and it only talks to the one IP you set. Never expose VBAN to the internet. Full details: [SECURITY.md](SECURITY.md).
+Networking is off until you turn it on. It only talks to the one IP you set, and only to local-network addresses. Incoming audio is cleaned and rate-limited, and the app is built with Apple's hardened runtime. Never expose VBAN to the internet. Full details: [SECURITY.md](SECURITY.md).
 
 ## Credits
 
@@ -66,6 +67,10 @@ Networking is off until you turn it on, and it only talks to the one IP you set.
 - Built with help from Claude (Anthropic).
 
 *Plantain is an independent project. It isn't affiliated with or endorsed by VB-Audio Software. "Voicemeeter" and "VBAN" are names belonging to VB-Audio and are used here only to describe compatibility.*
+
+## Ideas and requests
+
+Got an idea or found a bug? Open an issue with the **Suggestion** or **Bug report** form. Every suggestion gets read, and the good ones go into future updates.
 
 ## License
 
