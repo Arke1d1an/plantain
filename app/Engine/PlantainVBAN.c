@@ -15,6 +15,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <math.h>
+#include <time.h>
 
 #define RING 16384                 // frames, power of two
 #define PKT_FRAMES 256             // VBAN maximum samples per packet
@@ -34,7 +35,6 @@ static int          gSock = -1;
 static pthread_t    gTxThread, gRxThread;
 static struct sockaddr_in gPeer;
 static char         gTxName[17], gRxName[17];
-static int          gRxFromPeerOnly = 1;
 static atomic_uint  gTxFrameCounter;
 static _Atomic double gEngineRate = 48000;
 
@@ -140,6 +140,27 @@ static void* txMain(void* arg) {
     return NULL;
 }
 
+// Incoming audio is untrusted: NaN/Inf or huge values would poison the mixer's filters.
+static inline float safeSample(float v) {
+    if (!isfinite(v)) return 0.0f;
+    if (v > 4.0f) return 4.0f;
+    if (v < -4.0f) return -4.0f;
+    return v;
+}
+
+// Only stream to/from addresses on a local network (never the open internet).
+static int isLocalNetwork(uint32_t addrNetOrder) {
+    uint32_t a = ntohl(addrNetOrder);
+    return (a >> 24) == 10 ||                      // 10.0.0.0/8
+           (a >> 20) == ((172u << 4) | 1) ||       // 172.16.0.0/12
+           (a >> 16) == ((192u << 8) | 168) ||     // 192.168.0.0/16
+           (a >> 16) == ((169u << 8) | 254) ||     // 169.254.0.0/16 link-local
+           (a >> 22) == ((100u << 2) | 1) ||       // 100.64.0.0/10 (Tailscale / CGNAT VPNs)
+           (a >> 24) == 127;                       // loopback
+}
+
+#define MAX_RX_PACKETS_PER_SEC 4000                // normal stereo 48 kHz is ~190/s
+
 static float sampleAt(const uint8_t* d, int type, int idx) {
     switch (type) {
         case 0x00: return ((int)d[idx] - 128) / 128.0f;                                   // UINT8
@@ -158,13 +179,17 @@ static void* rxMain(void* arg) {
     static const int bytesPer[] = { 1, 2, 3, 4, 4, 8 };
     uint8_t buf[2048];
     float l[PKT_FRAMES], r[PKT_FRAMES];
+    time_t window = 0; int inWindow = 0;
     while (atomic_load(&gNetRunning)) {
         struct sockaddr_in from; socklen_t fl = sizeof(from);
         ssize_t n = recvfrom(gSock, buf, sizeof(buf), 0, (struct sockaddr*)&from, &fl);
         if (n < HDR || memcmp(buf, "VBAN", 4) != 0) continue;
         if ((buf[4] & 0xE0) != 0x00) continue;                       // audio only
         if (!atomic_load(&gRxEnabled)) continue;
-        if (gRxFromPeerOnly && from.sin_addr.s_addr != gPeer.sin_addr.s_addr) continue;
+        if (from.sin_addr.s_addr != gPeer.sin_addr.s_addr) continue;  // only the PC you named, always
+        time_t now = time(NULL);
+        if (now != window) { window = now; inWindow = 0; }
+        if (++inWindow > MAX_RX_PACKETS_PER_SEC) continue;            // flood protection
         char name[17] = {0}; memcpy(name, buf + 8, 16);
         if (gRxName[0] && strncasecmp(name, gRxName, 16) != 0) continue;
         int type = buf[7] & 0x07;
@@ -173,8 +198,8 @@ static void* rxMain(void* arg) {
         if (HDR + frames * chans * bps > n) continue;
         const uint8_t* d = buf + HDR;
         for (int i = 0; i < frames; i++) {
-            l[i] = sampleAt(d, type, i * chans);
-            r[i] = sampleAt(d, type, i * chans + (chans > 1 ? 1 : 0));
+            l[i] = safeSample(sampleAt(d, type, i * chans));
+            r[i] = safeSample(sampleAt(d, type, i * chans + (chans > 1 ? 1 : 0)));
         }
         ringPush(&gRx, l, r, (unsigned)frames, 0);
         atomic_fetch_add(&gRecv, 1);
@@ -203,9 +228,11 @@ int pe_vban_start(const char* peerIP, int port, const char* txName, int txEnable
     gPeer.sin_family = AF_INET;
     gPeer.sin_port = htons((uint16_t)port);
     if (inet_pton(AF_INET, peerIP, &gPeer.sin_addr) != 1) return -1;
+    if (!isLocalNetwork(gPeer.sin_addr.s_addr)) return -4;
+    if (port < 1024 || port > 65535) return -5;
     strlcpy(gTxName, txName ? txName : "", sizeof(gTxName));
     strlcpy(gRxName, rxName ? rxName : "", sizeof(gRxName));
-    gRxFromPeerOnly = rxFromPeerOnly;
+    (void)rxFromPeerOnly;   // kept for API compatibility; the peer-only check is always on
 
     gSock = socket(AF_INET, SOCK_DGRAM, 0);
     if (gSock < 0) return -2;

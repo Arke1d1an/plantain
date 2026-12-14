@@ -115,14 +115,14 @@ static void initParamsOnce(void) {
 }
 
 void pe_set_strip(int strip, int param, float value) {
-    if (strip < 0 || strip >= PE_STRIPS || param < 0 || param >= PE_S_COUNT) return;
+    if (strip < 0 || strip >= PE_STRIPS || param < 0 || param >= PE_S_COUNT || !isfinite(value)) return;
     initParamsOnce();
     atomic_store(&gStripParams[strip][param], value);
     atomic_fetch_add(&gStripVersion[strip], 1);
 }
 
 void pe_set_bus(int bus, int param, float value) {
-    if (bus < 0 || bus >= PE_BUSES || param < 0 || param >= PE_B_COUNT) return;
+    if (bus < 0 || bus >= PE_BUSES || param < 0 || param >= PE_B_COUNT || !isfinite(value)) return;
     initParamsOnce();
     atomic_store(&gBusParams[bus][param], value);
 }
