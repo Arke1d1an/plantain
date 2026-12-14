@@ -1,0 +1,22 @@
+name: Suggestion
+description: Ideas to make Plantain better
+title: "Suggestion: "
+labels: ["suggestion"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Plantain to do?
+      placeholder: "e.g. Save and recall mixer scenes"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help you?
+      placeholder: "e.g. I switch between streaming and recording every day"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Mixer, Virtual devices, VBAN / Voicemeeter, Look and feel, Install, Other]

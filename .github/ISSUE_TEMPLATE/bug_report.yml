@@ -1,0 +1,24 @@
+name: Bug report
+description: Something isn't working
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model
+      placeholder: "e.g. macOS 15.2, MacBook Air M2"
+  - type: input
+    id: voicemeeter
+    attributes:
+      label: Voicemeeter version (if you use VBAN)
+      placeholder: "e.g. Banana 2.1.3.0"
+  - type: markdown
+    attributes:
+      value: "Please don't paste passwords, public IP addresses or other private details. Security problems: see SECURITY.md."
